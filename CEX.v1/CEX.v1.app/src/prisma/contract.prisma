@@ -1,0 +1,94 @@
+// use prisma-8
+enum Side {
+  BUY
+  SELL
+}
+
+enum OrderType {
+  LIMIT
+  MARKET
+}
+
+enum OrderStatus {
+  OPEN
+  PARTIALLY_FILLED
+  FILLED
+  CANCELLED
+}
+
+model User {
+  id        Int       @id @default(autoincrement())
+  username  String    @unique
+  password  String // bcrypt hash
+  createdAt DateTime  @default(now())
+
+  balances  Balance[]
+  orders    Order[]
+  buys      Fill[]    @relation("Buyer")
+  sells     Fill[]    @relation("Seller")
+}
+
+model Stock {
+  id     Int     @id @default(autoincrement())
+  title  String
+  symbol String  @unique
+
+  orders Order[]
+  fills  Fill[]
+}
+
+// asset = "INR" ya koi stock symbol ("AXIS", "HDFC", "TATA")
+model Balance {
+  id        Int    @id @default(autoincrement())
+  userId    Int
+  asset     String
+  available Int    @default(0)
+  locked    Int    @default(0)
+
+  user      User   @relation(fields: [userId], references: [id])
+
+  @@unique([userId, asset])
+}
+
+model Order {
+  id        Int         @id @default(autoincrement())
+  userId    Int
+  symbol    String
+  side      Side
+  type      OrderType
+  price     Int? // MARKET order me null
+  qty       Int
+  filledQty Int         @default(0)
+  status    OrderStatus @default(OPEN)
+  createdAt DateTime    @default(now())
+ updatedAt DateTime    @onCreate(now()) @onUpdate(now())
+
+  user      User        @relation(fields: [userId], references: [id])
+  stock     Stock       @relation(fields: [symbol], references: [symbol])
+  buyFills  Fill[]      @relation("BuyFills")
+  sellFills Fill[]      @relation("SellFills")
+
+  @@index([symbol, side, status, price, createdAt]) // matching engine query
+  @@index([userId, status]) // GET /orders
+}
+
+// Har trade ek Fill hai ("tape")
+model Fill {
+  id          Int      @id @default(autoincrement())
+  symbol      String
+  price       Int
+  qty         Int
+  buyOrderId  Int
+  sellOrderId Int
+  buyerId     Int
+  sellerId    Int
+  createdAt   DateTime @default(now())
+
+  stock       Stock    @relation(fields: [symbol], references: [symbol])
+  buyOrder    Order    @relation("BuyFills", fields: [buyOrderId], references: [id])
+  sellOrder   Order    @relation("SellFills", fields: [sellOrderId], references: [id])
+  buyer       User     @relation("Buyer", fields: [buyerId], references: [id])
+  seller      User     @relation("Seller", fields: [sellerId], references: [id])
+
+  @@index([symbol, createdAt]) // GET /fills/:symbol
+}
