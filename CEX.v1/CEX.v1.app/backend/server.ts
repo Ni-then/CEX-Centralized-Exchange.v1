@@ -1,8 +1,11 @@
 import { db } from "./src/prisma/db";
 import express from "express"
-
+import {createClient} from "redis"
 const app = express();
 app.use(express.json());
+const client = await createClient()
+.on("error",(err)=>console.log("Redis client error",err))
+.connect()
 
 // --- In-memory state ---
 const USERS = [];
@@ -36,7 +39,7 @@ app.post("/login", (req, res) => {
 });
 
 // --- Orders ---
-app.post("/order", (req, res) => {
+app.post("/order", async(req, res) => {
     // body: { userId, side: "BUY"|"SELL", type: "LIMIT"|"MARKET", symbol, price?, qty }
     // 1. validate input + stock exists
     // 2. check + lock balance (INR for BUY, stock for SELL)
@@ -44,6 +47,12 @@ app.post("/order", (req, res) => {
     // 4. write fills to FILLS, update filledQty + status on ORDERS
     // 5. if leftover qty and LIMIT, rest on book; if MARKET, cancel remainder
     // 6. settle balances on each fill (move locked -> other asset's available)
+    const userId = req.userId;
+    const {type,price,qty,market_id,side} = req.body;
+    await client.lPush("incoming-order",JSON.stringify({
+        type,price,qty,market_id,side,userId
+    }))
+    // yaha pr direct res.json({message:"order place"}) esliye nahi likha because its async backend communication hmneh order send kr diya hai queue meh but at the same time hm wait bhe krege , queue ke data return krne ka and then we send the order place msg
 });
 
 app.delete("/order/:orderId", (req, res) => {
